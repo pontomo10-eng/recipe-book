@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ポンタのレシピ帳</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Hiragino Maru Gothic ProN", -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; margin: 0; padding: 16px; background: #FFF7EA; color: #5B4632; }
+  main { max-width: 640px; margin: 0 auto; }
+  .title-board { background: #fff; border: 2px dashed #E3B778; border-radius: 16px; padding: 18px 16px 14px; text-align: center; position: relative; margin-bottom: 16px; }
+  .title-board::before { content: ""; position: absolute; top: -10px; left: 50%; transform: translateX(-50%) rotate(-2deg); width: 110px; height: 22px; background: rgba(255,213,128,.65); border-radius: 2px; }
+  h1 { font-size: 1.5rem; margin: 4px 0; }
+  .lead { color: #A3805A; font-size: .92rem; margin: 0; }
+  .search { width: 100%; padding: 12px 14px; font-size: 1rem; border: 2px dashed #E3B778; border-radius: 999px; background: #fff; color: #5B4632; outline: none; margin-bottom: 10px; }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .cat { padding: 7px 13px; border-radius: 999px; border: 1px solid #F0DDB8; background: #fff; color: #5B4632; cursor: pointer; font-size: .9rem; }
+  .cat.active { background: #D96C47; border-color: #D96C47; color: #fff; }
+  .card { background: #fff; border: 1px solid #F0DDB8; border-radius: 14px; padding: 16px; margin-bottom: 12px; position: relative; cursor: pointer; }
+  .card::before { content: ""; position: absolute; top: -8px; left: 18px; transform: rotate(-3deg); width: 64px; height: 16px; background: rgba(251,227,197,.9); border-radius: 2px; }
+  .card h2 { font-size: 1.12rem; margin: 2px 0 6px; }
+  .meta { color: #A3805A; font-size: .88rem; }
+  .tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { background: #FBE3C5; border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+  .hidden { display: none; }
+  .back { background: none; border: 0; color: #D96C47; font-size: 1rem; cursor: pointer; padding: 6px 0; }
+  .detail { background: #fff; border: 1px solid #F0DDB8; border-radius: 14px; padding: 18px; }
+  .detail h2 { margin-top: 0; }
+  h3 { color: #D96C47; margin: 18px 0 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 4px; border-bottom: 1px solid #F7E8CF; }
+  td.amount { text-align: right; color: #A3805A; white-space: nowrap; }
+  ol { padding-left: 1.3em; line-height: 1.8; }
+  .notes { background: #FFF7EA; border-radius: 10px; padding: 12px; white-space: pre-wrap; line-height: 1.7; font-size: .95rem; }
+  .cookbtn { display: block; width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 999px; background: #D96C47; color: #fff; font-size: 1.05rem; cursor: pointer; }
+  .cook { text-align: center; padding: 10px 0; }
+  .cook .step { font-size: 1.45rem; line-height: 1.7; min-height: 5em; display: flex; align-items: center; justify-content: center; }
+  .cook .nav { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+  .cook .nav button { padding: 12px 22px; border-radius: 999px; border: 1px solid #F0DDB8; background: #fff; font-size: 1rem; cursor: pointer; color: #5B4632; }
+  .cook .nav button.primary { background: #D96C47; color: #fff; border-color: #D96C47; }
+  .count { color: #A3805A; font-size: .9rem; margin-bottom: 10px; }
+  footer { text-align: center; color: #A3805A; font-size: .8rem; margin: 20px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="title-board">
+    <h1>ポンタのレシピ帳</h1>
+    <p class="lead">よく作る料理のレシピ集です。検索して、見ながら作れます。</p>
+  </div>
+
+  <section id="listView">
+    <input class="search" id="q" type="search" placeholder="料理名・材料・タグで検索">
+    <div class="cats" id="cats"></div>
+    <div class="count" id="count"></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="detailView" class="hidden">
+    <button class="back" id="backBtn">← 一覧に戻る</button>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <footer>ポンタのレシピ帳（公開版・閲覧専用）</footer>
+</main>
+<script>
+  let recipes = [], activeCat = "すべて", current = null, stepIdx = 0;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const tagList = r => r.tags.flatMap(t => String(t).split("、")).map(t => t.trim()).filter(Boolean);
+
+  function renderCats() {
+    const cats = ["すべて", ...new Set(recipes.map(r => r.category).filter(Boolean))];
+    document.getElementById("cats").innerHTML = cats.map(c =>
+      `<button class="cat${c===activeCat?" active":""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
+    document.querySelectorAll(".cat").forEach(b => b.addEventListener("click", () => { activeCat = b.dataset.cat; renderCats(); renderList(); }));
+  }
+  function renderList() {
+    const q = document.getElementById("q").value.trim().toLowerCase();
+    const hits = recipes.filter(r => {
+      if (activeCat !== "すべて" && r.category !== activeCat) return false;
+      if (!q) return true;
+      const hay = [r.title, r.category, ...tagList(r), ...r.ingredients.map(i => i.name)].join(" ").toLowerCase();
+      return hay.includes(q);
+    });
+    document.getElementById("count").textContent = hits.length + " 件のレシピ";
+    document.getElementById("list").innerHTML = hits.length ? hits.map(r => `
+      <article class="card" data-id="${r.id}">
+        <h2>${esc(r.title)}</h2>
+        <div class="meta">${esc(r.category)} ・ ${esc(r.servings)} ・ ${esc(r.time)}</div>
+        ${tagList(r).length ? `<div class="tags">${tagList(r).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
+      </article>`).join("") : "<p>見つかりませんでした。</p>";
+    document.querySelectorAll(".card").forEach(c => c.addEventListener("click", () => showDetail(+c.dataset.id)));
+  }
+  function showDetail(id) {
+    current = recipes.find(r => r.id === id); if (!current) return;
+    const r = current;
+    document.getElementById("detail").innerHTML = `
+      <h2>${esc(r.title)}</h2>
+      <div class="meta">${esc(r.category)} ・ ${esc(r.servings)} ・ ${esc(r.time)}</div>
+      <h3>材料</h3>
+      <table>${r.ingredients.map(i => `<tr><td>${esc(i.name)}</td><td class="amount">${esc(i.amount)}</td></tr>`).join("")}</table>
+      <h3>作り方</h3>
+      <ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      ${r.notes ? `<h3>コツ・メモ</h3><div class="notes">${esc(r.notes)}</div>` : ""}
+      ${r.sourceUrl ? `<p><a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">参考にしたページ</a></p>` : ""}
+      <button class="cookbtn" id="cookBtn">調理モードで見る</button>
+      <div id="cookArea"></div>`;
+    document.getElementById("listView").classList.add("hidden");
+    document.getElementById("detailView").classList.remove("hidden");
+    document.getElementById("cookBtn").addEventListener("click", () => { stepIdx = 0; renderCook(); });
+    window.scrollTo(0, 0);
+  }
+  function renderCook() {
+    const r = current, total = r.steps.length;
+    document.getElementById("cookArea").innerHTML = `
+      <div class="cook">
+        <div class="meta">${stepIdx + 1} / ${total}</div>
+        <div class="step">${esc(r.steps[stepIdx])}</div>
+        <div class="nav">
+          <button id="prevStep" ${stepIdx===0?"disabled":""}>前へ</button>
+          <button id="nextStep" class="primary">${stepIdx===total-1?"おわり":"次へ"}</button>
+        </div>
+      </div>`;
+    document.getElementById("prevStep").addEventListener("click", () => { if (stepIdx>0) { stepIdx--; renderCook(); } });
+    document.getElementById("nextStep").addEventListener("click", () => { if (stepIdx<total-1) { stepIdx++; renderCook(); } });
+  }
+  document.getElementById("backBtn").addEventListener("click", () => {
+    document.getElementById("detailView").classList.add("hidden");
+    document.getElementById("listView").classList.remove("hidden");
+  });
+  document.getElementById("q").addEventListener("input", renderList);
+  fetch("recipes.json").then(r => r.json()).then(d => { recipes = d.recipes || []; renderCats(); renderList(); })
+    .catch(() => { document.getElementById("list").innerHTML = "<p>レシピを読み込めませんでした。</p>"; });
+</script>
+</body>
+</html>
