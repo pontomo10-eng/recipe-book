@@ -6,3 +6,5 @@
 - `recipes.json` — レシピデータ（スペースから書き出したJSON）
 
 Cloudflare Pages で公開します。GitHub側のファイルを更新すると自動で再公開されます。
+
+公開URL: https://recipe-book-4x4.pages.dev/
